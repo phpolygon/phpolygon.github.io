@@ -12,15 +12,28 @@ Systems own cross-entity logic. They iterate components across multiple entities
 | `Renderer2DSystem` | Renders `SpriteRenderer` entities via the 2D renderer |
 | `Camera3DSystem` | Updates 3D view/projection matrices, pushes `SetCamera` command |
 | `Camera2DSystem` | Updates the active 2D camera |
+| `IsometricCameraSystem` | Drives `IsometricCamera` components: computes eye position from orbit parameters, emits `SetCamera` |
+| `FollowCameraSystem` | Eases a camera entity toward a framing derived from a named target entity; reads `FollowCamera` |
 | `InstancedTerrainSystem` | Renders instanced terrain via `DrawMeshInstanced` commands |
 | `UISystem` | Manages UI layers and widget rendering |
 | `OutlineSystem` | Emits `DrawOutline` for every enabled `Outline`; register before `Renderer3DSystem` |
 | `LightConeSystem` | Draws the visible beam of every lit `LightCone` + `SpotLight` in view |
+| `BillboardSystem` | Rotates every `Billboard` entity to face the active camera each frame |
+| `PlanarMirrorSystem` | Picks the best `PlanarMirror` component each frame and emits a `SetPlanarMirror` command |
+| `ReflectionProbeSystem` | Binds the local reflection probes nearest to the camera for the snippet library |
 | `SurfaceTextSystem` | Keeps every `SurfaceText` on its current text and language |
 | `FoliageInstanceSystem` | Draws `FoliageInstances` as static instanced batches |
-| `GrassSystem` | Grass blades of every `GrassField` near the camera |
+| `GrassSystem` | Grass blades of every `GrassField` near the camera; sends `GrassBender` positions to the shader |
+| `EmissiveAreaLightSystem` | Emits point lights from `EmissiveAreaLight` components |
+| `HeatHazeSystem` | Feeds `HeatSource` positions and intensities to the heat-haze post-process pass |
+| `DecalSystem` | Sends the nearest `DecalVolume` boxes to the mesh shader for projected decals |
+| `SunShaftsSystem` | Inputs the sun position and sky parameters into the sun-shafts post-process pass |
+| `AtmosphereFogSystem` | Derives atmospheric scattering fog from `Atmosphere` + `DayNightCycle` and emits `SetFog` |
+| `CompositingSystem` | Orchestrates multi-layer rendering for entities with `SceneRenderer` |
+| `AgingSystem` | Sends `AgingVolume` boxes to the mesh shader for the material weathering path |
 | `ParticleSystem` | Simulates and draws `ParticleEmitter` entities |
 | `WaterDisturbanceSystem` | Wake trails and swimmer rings of every `WaterDisturber` |
+| `FrameBudgetSystem` | Runs a Fiber-based job for one budget slice per frame; restarts when its input signature changes |
 
 The systems in the lower half of this table read the camera of the frame: register them after `Camera3DSystem` and before `Renderer3DSystem`.
 
@@ -41,17 +54,21 @@ The systems in the lower half of this table read the camera of the frame: regist
 | `WindSystem` | Advances wind time, modulates intensity with layered gusts |
 | `WeatherSystem` | Manages weather state transitions (Clear/Cloudy/Rain/Snow/Storm/Fog) |
 | `PrecipitationSystem` | Renders rain and snow particles |
+| `RainShowerSystem` | Ground-level rain-ring and puddle effects |
 | `SeasonSystem` | Updates seasonal parameters |
 | `EnvironmentalSystem` | Base environmental simulation |
 | `AtmosphericEnvironmentalSystem` | Extends EnvironmentalSystem for atmospheric physics |
+| `InteriorVolumeSystem` | Applies interior light masking from `InteriorVolume` boxes |
+| `WindLeavesSystem` | Loose leaf particles that drift with the wind |
 
 ### Navigation & Motion
 
 | System | Purpose |
 |---|---|
-| `NavigationSystem` | Moves `NavMeshAgent` entities along NavMesh paths and authored waypoints |
+| `NavigationSystem` | Moves `NavMeshAgent` entities along NavMesh paths and authored waypoints; rebuilds `NavMeshSurface` meshes when needed |
 | `SignalMotionSystem` | Drives `SignalTrack` / `SignalSpin` / `SignalSwitch` from `Signals` channels; register before `Transform3DSystem` |
 | `PosePlayerSystem` | Plays `PosePlayer` clips onto bound figure parts; register before `Transform3DSystem` |
+| `TerrainRegenerationSystem` | Triggers `Terrain` and `TerrainScatter` rebuilds when inputs change |
 
 ### Transform & Hierarchy
 

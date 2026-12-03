@@ -144,6 +144,11 @@ Commands are plain PHP value objects appended to the `RenderCommandList`:
 | `SetEnvironmentMap` | PBR environment map |
 | `DrawOutline` | Screen-space outline around a mesh |
 | `SetShaderParameter` / `SetShaderTexture` | Uniforms and samplers a game declared for its own shader snippets |
+| `SetSkyAmbient` | Sky-driven diffuse ambient (zenith/horizon/ground colours weighted by surface normal) |
+| `SetLightFalloff` | Physical (inverse-square) or smooth-window falloff for point/spot lights |
+| `SetGrime` | Global grime amount for materials that opt in with `$grime > 0` |
+| `SetPlanarMirror` | One planar mirror per frame (Vio backends only) |
+| `DrawSkinnedMesh` | GPU-skinned mesh (vertex-storage bone blending) |
 
 The full list with every parameter is in the [Render Commands reference](/api/render-commands).
 
@@ -218,6 +223,64 @@ MaterialRegistry::register('asphalt_wet', new Material(
 ));
 ```
 
+### Subsurface Scattering (Skin)
+
+`Material::skin(...)` enables the subsurface-scattering path: a warm tint bleeds into the shadow boundary at the light terminator and on back-lit fragments, mimicking light wrapping through translucent tissue (ears, fingers, nose).
+
+```php
+MaterialRegistry::register('face', Material::skin(
+    albedo: new Color(0.85, 0.65, 0.52),
+    subsurfaceColor: new Color(1.0, 0.35, 0.25),  // blood-pink transmission tint
+    subsurfaceStrength: 0.8,
+    roughness: 0.55,
+));
+```
+
+The shader gates the entire SSS path on `subsurfaceStrength > 0`, so any other material remains byte-identical to its pre-SSS output.
+
+### Foliage
+
+`Material::foliage(...)` configures two-sided lighting, subsurface light-through, foliage wind and leaf flutter in one call. `Material::bark(...)` applies foliage wind without flutter so bark and crown sway together.
+
+```php
+// Leaves / fronds
+MaterialRegistry::register('oak_leaves', Material::foliage(
+    albedo: new Color(0.22, 0.42, 0.18),
+    flutter: 0.05,
+    translucency: 0.35,
+));
+
+// Bark — same wind bend as the crown, no flutter
+MaterialRegistry::register('oak_bark', Material::bark(
+    albedo: new Color(0.28, 0.20, 0.14),
+));
+```
+
+### Grass Blades
+
+`Material::grass(...)` sets up grass-blade shading: a root-to-tip colour gradient, two-sided lighting, subsurface (light shining through tips), and bending with the global wind.
+
+```php
+MaterialRegistry::register('meadow_grass', Material::grass(
+    base: new Color(0.18, 0.38, 0.14),
+    tip: new Color(0.55, 0.72, 0.28),
+    translucency: 0.3,
+    bend: 0.3,
+));
+```
+
+### Particle Puff
+
+`Material::puff(...)` creates a billboard soft-particle material for smoke, steam or dust: matte, two-sided, translucent, with soft intersection against geometry.
+
+```php
+MaterialRegistry::register('smoke', Material::puff(
+    albedo: new Color(0.5, 0.5, 0.5),
+    alpha: 0.35,
+    softness: 1.5,
+));
+```
+
 ### Vertex-Shader Cloth
 
 `Material::cloth(...)` opts a material into procedural per-vertex sway. Anchor weight is derived from local Y over the mesh's AABB so the top stays still and the bottom swings - good enough for background-character trenchcoats, capes, banners, hanging cables. No CPU simulation, no extra render passes.
@@ -240,6 +303,64 @@ $commandList->add(new SetWind(
 ```
 
 The cloth animation runs in the vertex stage; its formula is kept identical between the OpenGL and Vio shader sources (locked by `ClothShaderConsistencyTest`). Real physical cloth (Bullet SoftBody / GPU compute solver) is documented in [`docs/rfcs/compute-pipeline.md`](https://github.com/phpolygon/phpolygon/blob/main/docs/rfcs/compute-pipeline.md).
+
+## Material Mutators
+
+`Material` is a readonly value object. All `with*()` methods return a modified copy:
+
+| Method | Description |
+|---|---|
+| `withEmission(Color)` | Change emission (e.g. a glow that fades in at night) |
+| `withAlbedoTexture(?string, ?Color)` | Add or replace the albedo texture; null removes it |
+| `withNormalTexture(?string)` | Tangent-space normal map texture; null removes it |
+| `withShader(string)` | Draw with a different shader |
+| `withWetness(float)` | Darken albedo, lower roughness, amplify IBL (0 = dry, 1 = soaked) |
+| `withFoliage(float $flutter, float $translucency)` | Add two-sided + foliage wind to any material |
+| `withWeathering(float)` | How much the surface responds to `AgingVolume` (0 = never, 1 = full) |
+| `withGrime(float)` | Opt into the global `SetGrime` aging amount |
+| `withParams(array)` | Merge custom shader parameters by name |
+| `withReactive(float)` | Anti-ghosting strength for temporal AA on scrolling-content surfaces |
+| `withTextureFilter(?float $mipBias, ?int $anisotropy)` | Sharpen/anisotropy override for the albedo texture |
+| `withBodyWave(?BodyWave)` | Travelling wave through the mesh (fish, kelp); null removes it |
+| `withFadeDistance(float $start, float $end)` | Dither-dissolve beyond this camera distance |
+| `withFadeInDistance(float $start, float $end)` | Dither-appear below this distance (LOD cross-fade) |
+| `withWindowGrid(...)` | Tune the lit-window cell grid |
+| `withWindowRoom(bool)` | Interior mapping behind window cells |
+| `withWindowVaryId(int)` | Per-draw window variation seeded by an instance id |
+| `withGlassReflection(float)` | Environment reflection strength for glass panes |
+| `withAlphaHash(bool)` | Dithered alpha cutout for temporal AA (hair cards, lashes) |
+| `withEmissionByTextureAlpha(bool)` | Emission only where the albedo texture is opaque |
+
+## Advanced Material Properties
+
+A selection of lesser-used properties for special effects:
+
+| Property | Type | Purpose |
+|---|---|---|
+| `twoSided` | `bool` | Light opaque surfaces from both sides (leaves, flags, tarps) |
+| `cavity` | `float 0..1` | Darken creases of the procedural normal pattern (mortar, cracks) |
+| `parallaxDepth` | `float` | Parallax occlusion mapping depth in world units; needs `normalPattern` and UVs |
+| `glass` | `float 0..1` | Fresnel glass look on transparent surfaces; grazing angles turn opaque and mirror-like |
+| `glassDirt` | `float 0..1` | Dust smudges and dried rain runs on the glass surface |
+| `glassReflection` | `float 0..1` | Environment reflected in a glass pane |
+| `refraction` | `float 0..1` | Transparent surface bends what lies behind it (glass, water tank) |
+| `frost` | `float 0..1` | Frosted glass — blurs refracted content |
+| `neonTube` | `bool` | Hot-white emissive core that fades toward the rim |
+| `sheen` | `float 0..1` | Soft cloth fuzz at grazing angles |
+| `brushed` | `float 0..1` | Stretched highlight along the surface's horizontal (brushed metal) |
+| `glitter` | `float 0..1` | Tiny crystals that flash in sunlight (sand, granite, snow) |
+| `rimLight` | `float 0..1` | Soft sky-light rim around silhouettes (separates figures from background) |
+| `hairShine` | `float 0..1` | Kajiya-Kay highlight ring across hair strands |
+| `alphaCutoff` | `float` | Pixels below this alpha are cut (leaves, fences, impostors) |
+| `alphaHash` | `bool` | Dithered version of `alphaCutoff` for smoother edges under TAA |
+| `softParticle` | `float` | Soft-particle fade radius in metres for billboard particles |
+| `triplanar` | `float` | Triplanar texture projection (tiles/m) for meshes with stretched UVs |
+| `weathering` | `float 0..1` | AgingVolume susceptibility |
+| `instanceTint` | `float 0..1` | Per-instance random brightness/warmth variation (crowd, trees, crates) |
+| `shadowDapple` | `float 0..1` | Sun shadow breaks into drifting leaf-gap spots for tree crowns |
+| `furLength` | `float` | Fur shells grow this many metres out of the surface |
+| `hair` | `bool` | Strand hair: normals are strand directions, shaded as thin cylinders facing the camera |
+| `reactive` | `float 0..1` | Anti-ghosting for temporal AA/upscalers on scrolling-content surfaces (screens, signs) |
 
 ## GPU Instancing
 

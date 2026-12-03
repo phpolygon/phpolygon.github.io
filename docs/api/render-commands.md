@@ -308,6 +308,91 @@ new SetFocusRegion(
 
 The screen region the accessibility option `focusDim` keeps bright (a terminal, a dialogue).
 
+### SetSkyAmbient
+
+Sky-driven diffuse ambient. Without it the ambient is the flat `SetAmbientLight` colour on every surface; with it a surface's ambient blends the sky's zenith colour from above, its horizon colour from the sides and a warm ground bounce from below, weighted by the surface normal (a wall in shade takes the sky's blue, the underside of a ledge a warm bounce, etc.).
+
+```php
+new SetSkyAmbient(
+    gain: float = 1.0,          // overall GI strength; SetAmbientLight intensity ignored while active
+    groundBounce: float = 0.4,  // reflected-ground contribution from below
+    fromCubemap: bool = false,  // derive ambient from the sky cubemap (SH projection, clouds + haze included)
+)
+```
+
+### SetLightFalloff
+
+Light falloff model for point and spot lights of the frame.
+
+```php
+new SetLightFalloff(
+    physical: bool = true,  // false = smooth window (1-d²/r²)², true = inverse-square law
+)
+```
+
+With `$physical: true` a light's intensity is the radiance at 1 m (candela-like): doubling the distance quarters the light. Pair with a fixed exposure (`ImageLook`). Sun, rect lights and emission are unaffected.
+
+### SetGrime
+
+Global grime/aging amount for the frame.
+
+```php
+new SetGrime(
+    amount: float = 0.5,  // 0 = clean, 1 = fully aged
+)
+```
+
+Materials that set `$grime > 0` accumulate dirt in creases, dark streaks down walls and lighter worn edges. Typical use: a per-district or per-quest value. `PlanarMirrorSystem` manages `PlanarMirror` components and emits this command.
+
+### SetPlanarMirror
+
+One planar mirror this frame: the scene reflected at a rectangle, drawn into a texture that a mirror material samples.
+
+```php
+use PHPolygon\Rendering\RenderLayers;
+
+new SetPlanarMirror(
+    center: Vec3,                               // middle of the mirror rectangle
+    normal: Vec3,                               // normal of the reflecting side (toward viewers)
+    right: Vec3,                                // in-plane direction of the rectangle's width
+    halfWidth: float,                           // half the width, metres
+    halfHeight: float,                          // half the height, metres
+    resolutionScale: float = 0.5,               // texture size as a fraction of the scene target
+    maxDistance: float = 0.0,                   // 0 = no limit
+    updateEvery: int = 1,                       // redraw every n-th frame
+    layerMask: int = RenderLayers::MIRROR_DEFAULT,
+    blur: float = 0.0,                          // roughness blur in texels
+    id: string = '',
+    clipBias: float = 0.01,                     // metres in front of the mirror plane that are excluded
+)
+```
+
+One per frame. `PlanarMirrorSystem` picks the best `PlanarMirror` component automatically; games may also emit this command directly. Vio backends only.
+
+### DrawSkinnedMesh
+
+Draws a skinned mesh posed on the GPU (vertex-stage bone blending from a vertex storage buffer). Instances share bone palettes, so a crowd playing a few baked poses keeps the palette list short. Needs `VIO_FEATURE_VERTEX_STORAGE`; without it the renderer skips the draw.
+
+```php
+new DrawSkinnedMesh(
+    meshId: string,
+    materialId: string,
+    models: list<Mat4>,               // one world matrix per instance
+    palettes: list<list<float>|string>, // distinct bone palettes (SkinnedMeshData::palette() or packPalette())
+    paletteIndex: list<int> = [],     // which palette each instance uses; empty = sequential / palette 0
+    castShadows: bool = true,
+    prevPalettes: list<list<float>|string> = [],  // last frame's palettes for motion vectors
+    shadowOnly: bool = false,         // hidden from main camera, still cast in shadow maps
+    layers: int = RenderLayers::WORLD,
+)
+```
+
+Convenience factory for a single instance:
+
+```php
+DrawSkinnedMesh::single(string $meshId, string $materialId, Mat4 $model, array|string $palette, bool $castShadows = true)
+```
+
 ### Further commands
 
 The engine's own systems emit these; games rarely construct them by hand: `SetSky` (procedural sky with sun, moon, clouds, lightning, aurora), `SetBakedLight` (light volume baked from the SDF), `SetGrass`, `SetSandstorm`, `SetSeasonGrade`, `SetComfortVignette`, `DrawLightCone`, `DrawWorldText`, `ClearDepthBuffer`. Their constructors document every parameter.
