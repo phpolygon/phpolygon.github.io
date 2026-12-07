@@ -45,6 +45,8 @@ new AddPointLight(
     intensity: float,
     radius: float,
     castsShadow: bool = false,
+    shadowPriority: int = 0,      // ranks shadow-casting lights for the shadow budget; higher wins, then nearer camera
+    shadowResolution: int = 0,    // face size hint in texels; 0 = quality-tier default; only lowers it
 )
 ```
 
@@ -119,7 +121,19 @@ DrawMeshInstanced::flat(
 )
 ```
 
-Both modes feed the same pipeline; backends read `hasFlatMatrices()` to pick the buffer and `effectiveInstanceCount()` for the count. Set `isStatic: true` when the transforms never change – the instance buffer is then cached on first upload and reused every frame.
+**Packed mode** – for GPU compute paths. Accepts a raw little-endian f32 byte string of length `instanceCount * 16 * 4` (column-major). The matrices are read back from a GPU storage buffer as raw bytes and passed straight to `vio_draw_instanced()` with no PHP-array round-trip. On non-vio backends the bytes are unpacked as float32:
+
+```php
+DrawMeshInstanced::packed(
+    meshId: string,
+    materialId: string,
+    packedMatrices: string,  // raw f32 bytes, instanceCount * 64 bytes
+    instanceCount: int,
+    isStatic: bool = false,
+)
+```
+
+All three modes feed the same pipeline; backends read `hasFlatMatrices()` / `hasPackedMatrices()` to pick the buffer and `effectiveInstanceCount()` for the count. Set `isStatic: true` when the transforms never change – the instance buffer is then cached on first upload and reused every frame.
 
 ### SetSkybox
 
