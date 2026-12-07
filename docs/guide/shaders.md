@@ -8,7 +8,7 @@ PHPolygon provides a complete shader management system. Games can register custo
 use PHPolygon\Support\Facades\Shader;
 
 // List all available shaders
-Shader::available();  // ['default', 'unlit', 'normals', 'depth', 'shadow', 'skybox']
+Shader::available();  // ['default', 'unlit', 'normals', 'depth', 'shadow', 'skybox', 'fxaa']
 
 // Override globally (all draws use this shader)
 Shader::use('unlit');
@@ -26,11 +26,12 @@ Shader::reset();
 | Shader ID | Purpose |
 |---|---|
 | `default` | Full PBR: lighting, shadows, fog, 10 procedural material modes |
-| `unlit` | Albedo + emission + fog only, no lighting (performance baseline) |
+| `unlit` | Albedo + emission + fog only, no lighting (performance baseline); also handles instanced batches via `u_use_instancing` |
 | `normals` | Debug: visualize surface normals as RGB colors |
 | `depth` | Debug: visualize depth buffer (white = near, black = far) |
 | `shadow` | Depth-only pass for shadow maps (used internally by renderer) |
 | `skybox` | Cubemap skybox (used internally by `SetSkybox` command) |
+| `fxaa` | Fullscreen post-process anti-aliasing (used internally when `AntiAliasing::FXAA` is selected; fullscreen-triangle vertex stage, no VBO) |
 
 ## Per-Material Shader Assignment
 

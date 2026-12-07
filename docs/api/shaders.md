@@ -63,11 +63,12 @@ Registered automatically when the 3D renderer is constructed:
 | ID | Vertex | Fragment | Purpose |
 |---|---|---|---|
 | `default` | `mesh3d.vert.glsl` | `mesh3d.frag.glsl` | Full PBR with 10 procedural modes |
-| `unlit` | `unlit.vert.glsl` | `unlit.frag.glsl` | Albedo + fog, no lighting |
+| `unlit` | `unlit.vert.glsl` | `unlit.frag.glsl` | Albedo + fog, no lighting; handles instanced batches |
 | `normals` | `normals.vert.glsl` | `normals.frag.glsl` | Normal visualization |
 | `depth` | `depth.vert.glsl` | `depth.frag.glsl` | Depth buffer visualization |
 | `shadow` | `shadow.vert.glsl` | `shadow.frag.glsl` | Depth-only pass for shadow maps (internal) |
 | `skybox` | `skybox.vert.glsl` | `skybox.frag.glsl` | Cubemap skybox |
+| `fxaa` | `fxaa.vert.glsl` | `fxaa.frag.glsl` | Fullscreen FXAA post-process (internal, `AntiAliasing::FXAA`) |
 
 ## Material Shader Property
 
