@@ -8,7 +8,10 @@ All components extend `AbstractComponent` and use `#[Serializable]` for automati
 |---|---|---|
 | `Transform3D` | `position: Vec3`, `rotation: Quaternion`, `scale: Vec3`, `parentEntityId: ?int` | World/local transform with hierarchy |
 | `Camera3DComponent` | `fov: float`, `near: float`, `far: float`, `projectionType: ProjectionType`, `active: bool` | Projection settings |
-| `MeshRenderer` | `meshId: string`, `materialId: string`, `castShadows: bool` | Renderable mesh |
+| `MeshRenderer` | `meshId: string`, `materialId: string`, `castShadows: bool`, `visible: bool`, `renderLayers: int` | Renderable mesh |
+| `SkinnedMeshRenderer` | `parts: list<{mesh, material, castShadows?}>`, `castShadows`, `visible`, `hiddenFromMainCamera`, `renderLayers`, `poseEntityId` | A skinned figure posed on the GPU; driven by `SkinnedMeshRendererSystem` |
+| `ProceduralMesh` | `nodes: list<array>`, `output: string`, `meshId: string` | Node-graph description of a procedurally generated mesh; `ProceduralMeshEvaluator` turns it into geometry |
+| `Swarm` | `meshId`, `materialId`, `count`, `radius`, `height`, `speed`, `agentScale`, `kind` (`birds`/`fish`), `seed` | GPU flock or school circling the entity position; `SwarmSystem` steers agents via compute or CPU fallback |
 | `DirectionalLight` | `direction: Vec3`, `color: Color`, `intensity: float` | Sun/moon light |
 | `PointLight` | `color: Color`, `intensity: float`, `radius: float`, `castsShadow: bool` | Positional light |
 | `SpotLight` | `direction: Vec3`, `color: Color`, `intensity: float`, `range: float`, `angle: float`, `penumbra: float`, `castsShadow: bool` | Cone light |
@@ -79,6 +82,63 @@ All components extend `AbstractComponent` and use `#[Serializable]` for automati
 | `AgingVolume` | `halfExtents: Vec3`, `age`, `edge` | Weathers the surfaces inside the box |
 | `InteriorVolume` | `halfExtents: Vec3`, `strength` | Marks an interior for the interior light mask |
 
+## Gameplay
+
+Gameplay components live in `PHPolygon\Component` and use the `Gameplay` category in the inspector.
+
+### Arcade Platformer
+
+| Component | Key Properties | Purpose |
+|---|---|---|
+| `PlatformerController` | `halfExtents: Vec3`, `moveAccel`, `airAccel`, `friction`, `maxSpeed`, `jumpVelocity`, `gravity`, `killPlaneY` | Frame-based arcade platformer body (alternative to `CharacterController3D`); resolved against `BoxCollider3D` solids by `PlatformerControllerSystem` |
+| `PlatformerGameState` | `score`, `coins`, `lives`, `status: PlatformerStatus` | Persistent run state (score, lives, win/game-over); one per scene |
+| `PlatformerLegSegment` | `hipEntityId`, `swingSign` | A limb joint for `PlatformerAnimationSystem`'s procedural run-cycle |
+
+### Arcade Shooter
+
+| Component | Key Properties | Purpose |
+|---|---|---|
+| `ShooterController` | `mode: ShooterMovement` (`Planar`/`FirstPerson`), `moveSpeed`, `boundsMin/Max`, `sensitivity`, `eyeHeight` | Marks the player avatar; `ShooterControllerSystem` reads input and drives movement |
+| `ShooterGameState` | `score`, `lives`, `status: ShooterStatus` | Persistent run state for the shooter layer |
+| `ShooterIntent` | `move: Vec3`, `aim: Vec3`, `fire: bool` | Externally injected intent (replays, AI) for a first-person `ShooterController` |
+
+### Combat & Weapons
+
+| Component | Key Properties | Purpose |
+|---|---|---|
+| `Health` | `maxHp`, `team: Team`, `invulnFrames`, `scoreOnDeath`, `despawnOnDeath`, `contactRadius`, `contactDamage` | Hit points + faction (`Team::Player`, `Enemy`, `Neutral`) for any combatant; `DamageSystem` subtracts damage and despawns at zero |
+| `Weapon` | `mode: WeaponMode` (`Projectile`/`Hitscan`), `fireRate`, `damage`, `projectileSpeed`, `projectileLifetime`, `range`, `muzzleOffset` | Gun on a combatant; `WeaponSystem` fires it on `$firing` intent or `$autoFire` once the cooldown elapses |
+| `WeaponReliability` | `jamChance`, `overrideAim: Vec3` | Optional misfire probability and AI aim override for a `Weapon` |
+| `Projectile` | `velocity: Vec3`, `damage`, `lifetime`, `team: Team`, `hitRadius`, `stoppedByColliders` | Flying shot from `WeaponSystem`; `ProjectileSystem` moves it and `DamageSystem` applies hits |
+| `MeleeAttack` | `range`, `damage`, `windup`, `cooldown`, `requiresLineOfSight` | Close-range attack with a wind-up; `MeleeSystem` starts it when an opponent is in reach |
+| `Perception` | `sightRange`, `proximityRange`, `callRadius`, `eyeHeight` | What a combatant notices; `PerceptionSystem` sets `$alerted` on sight, proximity, damage, shot noise or ally calls |
+
+### Level Objects
+
+| Component | Key Properties | Purpose |
+|---|---|---|
+| `Collectible` | `score`, `coinValue`, `radius`, `playerYOffset` | A pickup; `CollectibleSystem` awards score + coins when a `PlatformerController` comes within `$radius` |
+| `Goal` | `radius`, `score`, `lifeBonus` | Level goal; `GoalSystem` sets `PlatformerGameState::$status = Won` when reached |
+| `Stompable` | `contactRadius`, `bodyHeight`, `stompHeight`, `bounceVelocity`, `score`, `squashScale`, `squashFrames` | An enemy that is defeated by a jump-on (Goomba rule); `StompSystem` resolves contact with `PlatformerController` |
+| `Spawner` | `interval`, `areaMin/Max: Vec3`, `maxAlive`, `totalToSpawn`, `enemyMeshId`, `enemyMaterialId`, `enemyScale`, `enemyHp`, `enemyVelocity` | Emits enemy entities over time; `SpawnerSystem` creates one every `$interval` ticks in the spawn volume |
+
+### Movement Helpers
+
+| Component | Key Properties | Purpose |
+|---|---|---|
+| `Mover` | `velocity: Vec3`, `homingRate`, `homingTeam: Team`, `despawnDistance` | Constant-velocity travel with optional homing toward the nearest `Health` of a team; `MoverSystem` integrates position |
+| `Patrol` | `axis: PatrolAxis` (`X`/`Y`/`Z`), `min`, `max`, `speed` | Back-and-forth oscillation along one world axis; `PatrolSystem` also yaws the entity toward its travel direction |
+| `SpinBob` | `spinSpeed: Vec3`, `bobAmplitude`, `bobFrequency`, `phaseOffset`, `bobAbsolute` | Idle decoration: constant spin + sinusoidal bob (or `|sin|` hop when `$bobAbsolute`); `SpinBobSystem` |
+
+### Staged Scenes
+
+| Component | Key Properties | Purpose |
+|---|---|---|
+| `StagedDemonstration` | `phases: list<StagedPhase>`, `progress: string[]` | Orchestrates a multi-phase scene change and plays a short demonstration when progress is made |
+| `StagedPart` | `stages: array`, `colliderStages: array` | A mesh/collider whose visibility and trigger state changes with scene progress; driven by `StagedSceneSystem` |
+| `StagedMover` | `stages: array`, `speed` | An entity whose local transform changes with scene progress, animated at `$speed` |
+| `StagedSignal` | `channel`, `stages: array` | A `Signals` channel whose value changes with scene progress |
+
 ## Vegetation, Navigation and Motion
 
 | Component | Key Properties | Purpose |
@@ -100,6 +160,15 @@ All components extend `AbstractComponent` and use `#[Serializable]` for automati
 |---|---|---|
 | `InstancedTerrain` | `meshId: string`, `matricesByMaterial: array<string, list<Mat4>>` | Pre-computed instanced terrain |
 | `TerrainScatter` | `sets: list<array>`, `instanceLimit` | Scatters objects (trees, rocks, grass) over a sibling `Terrain` using density maps and rules; `TerrainRegenerationSystem` rebuilds instances when inputs change |
+
+## Activity
+
+The activity system tiers entities (Visible → Near → Far → Dormant) by distance to the camera to save CPU time.
+
+| Component | Key Properties | Purpose |
+|---|---|---|
+| `Relevance` | `mode: RelevanceMode` (`Auto`/`Near`/`AlwaysVisible`/`AlwaysDormant`), `radius` | Opts an entity into automatic activity tiering by `ActivitySystem`; attach only to the root of a `Transform3D` subtree |
+| `ActivityRegion` | `tag: string`, `wakeRadius` | Groups entities into a named region that `ActivityService::requestAwake()` can force awake regardless of distance |
 
 ## Audio Components
 

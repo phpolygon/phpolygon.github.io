@@ -37,6 +37,30 @@ Systems own cross-entity logic. They iterate components across multiple entities
 
 The systems in the lower half of this table read the camera of the frame: register them after `Camera3DSystem` and before `Renderer3DSystem`.
 
+### Gameplay
+
+| System | Purpose |
+|---|---|
+| `CollectibleSystem` | Picks up `Collectible` entities when a `PlatformerController` comes within range; awards score + coins to `PlatformerGameState` |
+| `GoalSystem` | Sets `PlatformerGameState::$status = Won` and awards score when a `PlatformerController` reaches a `Goal` |
+| `MoverSystem` | Advances `Mover` entities by per-tick velocity with optional homing, and despawns them past `$despawnDistance` |
+| `SpawnerSystem` | Emits enemy entities from each `Spawner` on its interval, respecting `$maxAlive` and `$totalToSpawn` |
+| `WeaponSystem` | Fires every `Weapon` off cooldown (player `$firing` intent or enemy `$autoFire`); spawns `Projectile` entities or applies hitscan damage |
+| `DamageSystem` | Resolves projectile ↔ `Health` overlaps, body-contact (ramming) damage and i-frame countdown; awards score on enemy kills |
+| `PatrolSystem` | Oscillates `Patrol` entities back and forth along one world axis; yaws each to face its travel direction |
+| `PerceptionSystem` | Alerts `Perception` components via sight, proximity, incoming damage, shot noise and ally calls; run before systems that act on `$alerted` |
+| `MeleeSystem` | Runs `MeleeAttack` wind-up while an opponent is in reach, then applies damage through `DamageSystem` |
+| `PlatformerControllerSystem` | Frame-based arcade platformer movement: input → acceleration + friction + jump + gravity; resolves against `BoxCollider3D` solids; costs a life on falling below `$killPlaneY` |
+| `PlatformerAnimationSystem` | Procedural run-cycle (swinging `PlatformerLegSegment`s), jump pose and invulnerability blink; run before `Transform3DSystem` |
+| `ShooterControllerSystem` | Drives the `ShooterController` player: planar strafing or mouse-look + WASD; sets `Weapon::$firing` and `$aim` each tick |
+| `ProjectileSystem` | Integrates `Projectile` positions by per-tick velocity and despawns on lifetime expiry |
+| `StompSystem` | Resolves `PlatformerController` ↔ `Stompable` contact: stomp from above defeats the enemy and bounces the player |
+| `SpinBobSystem` | Idle decoration animation (spin + bob) for every `SpinBob` entity |
+| `StagedSceneSystem` | Sole writer of visibility and collider states of `StagedPart` entities; animates `StagedMover` transforms and `StagedSignal` channels from progress keys |
+| `SkinnedMeshRendererSystem` | Emits `DrawSkinnedMesh` commands for every `SkinnedMeshRenderer`; register after `Camera3DSystem`, before `Renderer3DSystem` |
+| `SwarmSystem` | GPU flocks and schools: one compute dispatch per `Swarm` steers agents and writes instance matrices; CPU fallback when compute is unavailable |
+| `WorldTextSystem` | Projects `WorldText` entities to screen space and emits `DrawWorldText` commands; register after the camera system |
+
 ### Physics
 
 | System | Purpose |
