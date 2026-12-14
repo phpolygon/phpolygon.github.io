@@ -20,6 +20,8 @@ Systems own cross-entity logic. They iterate components across multiple entities
 | `LightConeSystem` | Draws the visible beam of every lit `LightCone` + `SpotLight` in view |
 | `BillboardSystem` | Rotates every `Billboard` entity to face the active camera each frame |
 | `PlanarMirrorSystem` | Picks the best `PlanarMirror` component each frame and emits a `SetPlanarMirror` command |
+| `FigureFacingSystem` | Turns a addressed figure to look at the viewer (head first, then body) and returns it to its authored pose afterwards; driven by `FigureFacing` components; writes world matrices directly so its order relative to `Transform3DSystem` does not matter |
+| `FirstPersonBodySystem` | Places every `FigureBodyPart` relative to the driven character each frame and animates walking, jumping and head pitch; limbs use 2-bone forward kinematics. Requires a `BodyDriverInterface` component (e.g. `ShooterController`) to supply yaw and pitch |
 | `ReflectionProbeSystem` | Binds the local reflection probes nearest to the camera for the snippet library |
 | `SurfaceTextSystem` | Keeps every `SurfaceText` on its current text and language |
 | `FoliageInstanceSystem` | Draws `FoliageInstances` as static instanced batches |
@@ -90,6 +92,7 @@ The systems in the lower half of this table read the camera of the frame: regist
 | System | Purpose |
 |---|---|
 | `NavigationSystem` | Moves `NavMeshAgent` entities along NavMesh paths and authored waypoints; rebuilds `NavMeshSurface` meshes when needed |
+| `HumanoidWalkSystem` | Walk animation, facing and footing for `HumanoidWalker` figures; turns each figure root to face its agent velocity and swings limb parts; optionally pins feet to the floor using a ground sampler. Register after `NavigationSystem` and before `Transform3DSystem` |
 | `SignalMotionSystem` | Drives `SignalTrack` / `SignalSpin` / `SignalSwitch` from `Signals` channels; register before `Transform3DSystem` |
 | `PosePlayerSystem` | Plays `PosePlayer` clips onto bound figure parts; register before `Transform3DSystem` |
 | `TerrainRegenerationSystem` | Triggers `Terrain` and `TerrainScatter` rebuilds when inputs change |

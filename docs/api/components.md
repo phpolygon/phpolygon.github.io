@@ -9,8 +9,10 @@ All components extend `AbstractComponent` and use `#[Serializable]` for automati
 | `Transform3D` | `position: Vec3`, `rotation: Quaternion`, `scale: Vec3`, `parentEntityId: ?int` | World/local transform with hierarchy |
 | `Camera3DComponent` | `fov: float`, `near: float`, `far: float`, `projectionType: ProjectionType`, `active: bool` | Projection settings |
 | `MeshRenderer` | `meshId: string`, `materialId: string`, `castShadows: bool`, `visible: bool`, `renderLayers: int` | Renderable mesh |
+| `SceneRenderer` | `renderLayer: RenderLayer`, `clearDepth: bool`, `enabled: bool`, `sortOrder: int` | Tags an entity for layer-based compositing; `CompositingSystem` groups entities by layer and renders each in order; `clearDepth: true` discards depth before this layer so HUD elements are never occluded by 3D geometry |
 | `SkinnedMeshRenderer` | `parts: list<{mesh, material, castShadows?}>`, `castShadows`, `visible`, `hiddenFromMainCamera`, `renderLayers`, `poseEntityId` | A skinned figure posed on the GPU; driven by `SkinnedMeshRendererSystem` |
 | `ProceduralMesh` | `nodes: list<array>`, `output: string`, `meshId: string` | Node-graph description of a procedurally generated mesh; `ProceduralMeshEvaluator` turns it into geometry |
+| `RawMesh` | `vertices: float[]`, `normals: float[]`, `uvs: float[]`, `indices: int[]`, `meshId: string` | Mesh stored as flat vertex/normal/UV arrays and triangle indices (no generating graph). Used for meshes edited vertex-by-vertex in the editor or imported from a file. Call `toMeshData()` to get a `MeshData` to publish under the sibling `MeshRenderer`'s `$meshId` |
 | `Swarm` | `meshId`, `materialId`, `count`, `radius`, `height`, `speed`, `agentScale`, `kind` (`birds`/`fish`), `seed` | GPU flock or school circling the entity position; `SwarmSystem` steers agents via compute or CPU fallback |
 | `DirectionalLight` | `direction: Vec3`, `color: Color`, `intensity: float` | Sun/moon light |
 | `PointLight` | `color: Color`, `intensity: float`, `radius: float`, `castsShadow: bool` | Positional light |
@@ -39,7 +41,7 @@ All components extend `AbstractComponent` and use `#[Serializable]` for automati
 
 | Component | Key Properties | Purpose |
 |---|---|---|
-| `CharacterController3D` | `height`, `radius`, `stepHeight`, `slopeLimit` | Capsule collision controller |
+| `CharacterController3D` | `height`, `radius`, `stepHeight`, `slopeLimit`; runtime: `isGrounded: bool`, `state: CharacterState` (`Walking`/`Falling`/`Seated`/`Mounted`/`Animated`), `coupledToEntity: ?int` | Capsule collision controller; `state` and `isGrounded` are written by `Physics3DSystem` each tick — read them to know if the character is in the air or coupled to a vehicle/seat |
 | `RigidBody3D` | `bodyType: BodyType`, `mass`, `gravityScale`, `linearDamping`, `restitution`, `friction` | Physics body (Static/Kinematic/Dynamic) |
 | `BoxCollider3D` | `size: Vec3`, `offset: Vec3`, `isTrigger: bool`, `isStatic: bool` | AABB box collider |
 | `MeshCollider3D` | `meshId: string`, `isStatic: bool`, `isTrigger: bool` | Triangle mesh collider with BVH |
@@ -70,6 +72,26 @@ All components extend `AbstractComponent` and use `#[Serializable]` for automati
 |---|---|---|
 | `PalmSway` | `swayStrength`, `phaseOffset`, `isTrunk: bool` | Wind-driven sway for vegetation |
 | `ParticleEmitter` | `rate`, `lifetime`, `velocity`, `velocityJitter`, `gravity`, `startSize/endSize`, `startColor/endColor`, `maxParticles`, `renderMode`, `spawnRadius`, `activeDistance` | GPU-friendly particle source (sparks, smoke, dust) |
+
+## Character Animation
+
+These components drive procedural character animation for humanoid figures and first-person bodies. They live in the `PHPolygon\Component` namespace alongside the physics components.
+
+| Component | Key Properties | Purpose |
+|---|---|---|
+| `HumanoidWalker` | `strideRate: float` (rad/m), `walkSpeed: float` | Marks a figure as a walking humanoid with flat limb-part children (`Leg_0`, `Shin_0`, etc.). `HumanoidWalkSystem` turns the root to face the agent velocity and swings the limbs; run it after `NavigationSystem` and before `Transform3DSystem` |
+| `FigureBodyPart` | `part: string` (one of `PART_*` constants), `pivotOffset: Vec3`, `restCenter: Vec3`, `swingAmp: float`, `swingSign: int`, `followsPitch: bool`, `chainId`, `chainRole`, `upperLen`, `lowerLen`, `hideInFirstPerson: bool` | One body-part mesh of a first-person character (head, torso, arm, leg, etc.). Placed and animated each frame by `FirstPersonBodySystem`. Two-bone limb chains share a `chainId`; `chainRole` is `upper`/`lower`/`end` |
+| `FigureFacing` | `baseYaw: float`, `turnSpeed: float`, `anchor: Vec3`, `entityPrefix: string`, `lookRange: float` | Runtime-only facing state for a figure that turns to look at the viewer. Attach to the figure's root; `FigureFacingSystem` reads it. Not serialised — build it in code where the anchor and part prefix are known |
+
+### `FigureBodyPart::PART_*` constants
+
+```php
+FigureBodyPart::PART_HEAD, PART_HAIR, PART_NECK, PART_TORSO, PART_HIP,
+PART_ARM_LEFT, PART_ARM_RIGHT, PART_ARM_LOWER_LEFT, PART_ARM_LOWER_RIGHT,
+PART_HAND_LEFT, PART_HAND_RIGHT,
+PART_LEG_LEFT, PART_LEG_RIGHT, PART_LEG_LOWER_LEFT, PART_LEG_LOWER_RIGHT,
+PART_FOOT_LEFT, PART_FOOT_RIGHT
+```
 
 ## Environment Volumes
 
@@ -158,6 +180,7 @@ Gameplay components live in `PHPolygon\Component` and use the `Gameplay` categor
 
 | Component | Key Properties | Purpose |
 |---|---|---|
+| `Terrain` | `gridWidth`, `gridDepth`, `sizeX`, `sizeZ`, `minHeight`, `maxHeight`, `heights: string` (base64 uint16), `chunkSize`, `meshIdPrefix`, `materialId`, `castShadows: bool`, `generateCollider: bool` | Heightmap terrain: rebuilds itself into chunked `MeshRenderer` children and an optional `HeightmapCollider3D`; call `setHeightmap(HeightmapData)` to replace the data, `toHeightmap()` to decode it; `TerrainRegenerationSystem` watches the properties and calls `rebuild()` when they change |
 | `InstancedTerrain` | `meshId: string`, `matricesByMaterial: array<string, list<Mat4>>` | Pre-computed instanced terrain |
 | `TerrainScatter` | `sets: list<array>`, `instanceLimit` | Scatters objects (trees, rocks, grass) over a sibling `Terrain` using density maps and rules; `TerrainRegenerationSystem` rebuilds instances when inputs change |
 
