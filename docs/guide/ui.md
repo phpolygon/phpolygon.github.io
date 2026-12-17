@@ -214,6 +214,80 @@ $dropped = $map->importOverrides($settings['keys']);  // re-validated on load
   `input.key.<slug>` translations). `KeyCapture` is the "press a key" prompt; it polls
   `isKeyDown()` only, and Escape is excluded by default so the game can read it as cancel.
 
+## Dropdown Lists Without a Wheel
+
+An open `dropdown()` longer than `maxVisibleItems` can be reached without a mouse wheel (v0.155): Up and Down move a highlighted row, PageUp and PageDown a visible page, Home and End the ends, Enter or KP-Enter picks it, Escape closes without changing the selection (all through `isKeyTyped`, so a held key repeats). A thin track and thumb are drawn at the right edge; dragging the thumb or clicking the track (a page per click) scrolls and never picks an entry or closes the list. The wheel behaves as before and there is no API change.
+
+Enter and Escape are not consumed. A game that also reads them (a pause menu on Escape, a confirm on Enter) asks `$ui->hasOpenDropdown()` in its update, which runs before the dropdown closes in `render()`, and leaves the key alone while it is true.
+
+## Text Size
+
+`$ui->setTextScale($settings->textScale)` (v0.107) scales every font size of the immediate-mode `UIContext`, clamped to 0.75 to 3.0 like `AccessibilitySettings::$textScale`. Heights and auto-sized widths follow the font; buttons and dropdowns with a fixed width keep it and shrink their text to fit, never below the unscaled size. `getTextScale()` and `textScale()` (a `PHPolygon\UI\TextScale`) give the game the effective factor for its own text. For the retained mode use `WidgetTree::setTextScale()`. The factor composes with `UIScale`. A game on a fixed design grid cannot reflow; `TextScale::fromSettings()`, `font()`, `box()`, `measure()` and `capped()` help it, but giving the text room is that game's layout work.
+
+## Per-Em Glyph Size
+
+`EngineConfig::$fontEmSize` (v0.136, opt-in) rasterises glyphs per em where the installed php-vio supports it, so a font size means the same on every font. The default keeps the earlier sizing.
+
+## Menu Kit
+
+`PHPolygon\UI\Menu` (v0.132, extended in v0.133) is a small list-menu layer for title and pause screens. It is separate from `WidgetTree` on purpose: a game menu wants Up and Down that wrap and skip disabled rows, Left and Right on choices, Escape as back and a game pad. The pieces are headless and drawn on any `Renderer2DInterface`.
+
+```php
+use PHPolygon\UI\Menu\{ConfirmDialog, Menu, MenuInput, MenuItem, MenuPlacement, MenuRenderer, MenuRole, MenuStack, MenuStyle, VioMenuPad};
+
+$stack = new MenuStack();
+$main = new Menu('main', [
+    MenuItem::action('play', 'menu.play', fn () => $startGame()),
+    MenuItem::localeChoice('lang', 'menu.language', $locales, ['en' => 'English', 'de' => 'Deutsch']),
+    MenuItem::action('quit', 'menu.quit', fn () => ConfirmDialog::push($stack, 'menu.quit_title', '', 'menu.quit',
+        'menu.stay', $exit, translate: fn (string $k) => $locales->t($k), confirmRole: MenuRole::Danger)),
+], title: 'menu.title', translate: fn (string $k) => $locales->t($k));
+$stack->push($main);
+
+$style = new MenuStyle(textColor: $brandText, focusColor: $brandAccent, fontId: 'ui', placement: MenuPlacement::Left);
+$menuInput = new MenuInput($engine->input, VioMenuPad::reader());     // create once and keep
+
+// per frame
+$layout = MenuRenderer::draw($renderer, $stack->top(), $style);
+$menuInput->process($stack, $layout);
+```
+
+- `MenuItem::action`, `toggle`, `choice` and `localeChoice`; with a `$translate` closure every label, title and body is a locale key or literal text.
+- `MenuStack` handles `push`, `pop`, `replace`, `top` and `back`; only the top screen gets input. `ConfirmDialog::push()` closes itself before it runs the callback.
+- `MenuInput` reads arrows or WASD, Enter or Space, Escape and the pointer. Whatever is held when a screen opens is ignored until released, so a key that opened the menu does not also activate a row.
+- A second action per row (`withSecondary()`, for example delete a save slot), row roles (`MenuRole::Confirm`, `Danger`), `MenuStyle` palette, fonts and sizes; rows are at least 44 logical pixels high and the focused row does not rely on colour alone.
+- The game builds its menus and callbacks, passes its own `MenuStyle`, calls `draw()` and `process()` once per frame while the menu is up and skips its own gameplay systems meanwhile.
+
+## Retained Widget Additions
+
+- **Button variants** (v0.130): `Button::$variant` is `ghost` (default), `primary`, `secondary`, `danger` or `link`. `UIStyle` gained role colours `dangerColor`, `successColor`, `warningColor`, `infoColor` and `onAccentColor`.
+- **Overflow menu** (v0.134): `MenuButton` is a "..." button that opens a popup list of actions for a card or row (`items`, `menuKey`, events `item:<id>` and `click`).
+- **`Stepper`** (minus button, value, plus button, arithmetic in `Math\SteppedValue`) and **`Callout`** (a hint box next to an anchor rectangle that picks its side by the free room, `UI\CalloutPlacement`) (v0.124).
+- **Key bindings with modifiers** (v0.106): `InputBinding::key(258, InputBinding::MOD_SHIFT)` fires only while those modifiers are held; `KeyCapture::start(withModifiers: true)` captures them and `KeyLabel` prints `Shift+Tab`.
+
+## Keyboard Focus and Screen Readers
+
+Two independent, opt-in layers on the retained `WidgetTree` (v0.106 and v0.107). Both are off by default: a tree that is never told otherwise reads no extra keys and sends nothing anywhere.
+
+**Keyboard focus:** `$tree->setKeyboardNavigation(true)`. Tab and Shift+Tab walk the visible, enabled, focusable widgets in document order, Enter or Space activate, arrows work inside sliders, tab bars and open dropdowns, and a focus ring is drawn when focus came from the keyboard. A keyboard-focused button does not swallow the game's keys. A host that builds a new tree every frame keeps one `FocusState` and passes it as the last constructor argument. `setFocusScope($subtree)` keeps traversal inside a dialog.
+
+**Screen reader:** an `AccessibilityBridge` over an `AccessibilitySink` (`VioAccessibilitySink` uses php-vio's accessibility functions):
+
+```php
+use PHPolygon\UI\Accessibility\AccessibilityBridge;
+use PHPolygon\UI\Accessibility\VioAccessibilitySink;
+
+$bridge = new AccessibilityBridge(VioAccessibilitySink::forWindow($window), 'Window title', $boundsTransform);
+$bridge->sync($tree);                           // once per frame after layout
+$bridge->announce('Research finished');         // a status message; leaves focus alone
+$bridge->syncLayers([new AccessibilityLayer($tree, 'panel'), new AccessibilityLayer($dialog, 'dialog', modal: true, label: 'Settings')]);
+```
+
+Without the php-vio accessibility functions, or on a platform that reports no accessibility support, the bridge is a silent no-op. Widgets with no text of their own (icon buttons) need an `accessibleLabel`; `accessibleDescription`, `accessibleRole`, `accessibleId`, `focusable` and `focusOrder` are on every widget type. `RecordingAccessibilitySink` and `ScriptedInput` in `PHPolygon\Testing` are test doubles for both layers. The bridge has been verified against php-vio's contract in headless tests only, not on a real screen reader (Narrator, NVDA, VoiceOver, Orca).
+
+## Progress Signs
+
+`ProgressBoard` is a world sign with up to three lines and a progress bar; see [World Motion](/guide/world-motion#progress-boards).
 ## Important Notes
 
 - UIContext text rendering automatically benefits from fallback fonts configured on the renderer (see [Fallback Font Chain](/guide/rendering#fallback-font-chain))

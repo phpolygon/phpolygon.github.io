@@ -49,6 +49,17 @@ export default defineConfig({
           ],
         },
         {
+          text: 'Building Blocks',
+          items: [
+            { text: 'Humanoid Figures', link: '/guide/characters' },
+            { text: 'Cameras and Timelines', link: '/guide/camera-and-timeline' },
+            { text: 'Water and Weather', link: '/guide/water-and-weather' },
+            { text: 'World Motion', link: '/guide/world-motion' },
+            { text: 'Simulation', link: '/guide/simulation' },
+            { text: 'Loading and Warm-up', link: '/guide/loading-and-warmup' },
+          ],
+        },
+        {
           text: 'Tools',
           items: [
             { text: 'Editor', link: '/guide/editor' },

@@ -12,16 +12,14 @@
 
 ## Production Status
 
-The **2D and 3D renderers** are in production with php-vio as the primary backend on every platform (Metal, D3D11/D3D12, Vulkan or OpenGL, chosen by php-vio). NanoVG/OpenGL via php-glfw and standalone Vulkan via php-vulkan remain as fallbacks where php-vio is unavailable. Games shipped on the engine are listed in the [Showcase](/showcase).
+The **2D and 3D renderers** are in production with php-vio as the primary backend on every platform (Metal, D3D11/D3D12, Vulkan or OpenGL, chosen by php-vio). php-vio is required for a windowed game; the former php-glfw and php-vulkan fallbacks were removed in v0.153. Games shipped on the engine are listed in the [Showcase](/showcase).
 
 ## Render Backends
 
 | Backend | Status | Target |
 |---|---|---|
 | php-vio (2D + 3D unified) | **Production** | Every platform; php-vio dispatches to Metal (macOS), D3D11/D3D12 (Windows), Vulkan or OpenGL |
-| OpenGL via php-glfw (2D/NanoVG) | Fallback | 2D when php-vio is unavailable (GL 3.0-4.6 ladder) |
-| OpenGL via php-glfw (3D) | Fallback | 3D when php-vio is unavailable (GL 3.0-4.6 ladder, feature-tiered) |
-| Vulkan via php-vulkan | Standalone | Native Vulkan 3D when php-vio is not loaded, or opted in via `useNative3D` |
+| Null renderers | Available | Headless runs and tests |
 
 The former standalone Metal renderer is retired; php-vio's Metal backend is the macOS path.
 
@@ -32,10 +30,10 @@ Game Code / Scene
       ↓  (builds)
 RenderCommandList        ← pure PHP data, no GPU calls
       ↓  (executed by)
-┌────────────────┬──────────────────┬──────────────────┬────────────────┐
-│ VioRenderer3D  │ OpenGLRenderer3D │ VulkanRenderer3D │ NullRenderer3D │
-│   (primary)    │    (fallback)    │   (standalone)   │ (headless/CI)  │
-└────────────────┴──────────────────┴──────────────────┴────────────────┘
+┌────────────────┬────────────────┐
+│ VioRenderer3D  │ NullRenderer3D │
+│   (hardware)   │ (headless/CI)  │
+└────────────────┴────────────────┘
 ```
 
 Games are built in separate repositories and require `phpolygon/phpolygon` via Composer.

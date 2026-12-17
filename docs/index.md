@@ -30,7 +30,7 @@ features:
   - title: Procedural Cloth + Vehicle Prefabs
     details: Vertex-shader cloth sway driven by SetWind. Vehicle prefab system with Sedan/SUV/Cabrio/Pickup/Compact variants composed from procedural primitives.
   - title: Multi-Backend Rendering
-    details: "2D + 3D: php-vio (production; Metal, D3D11/D3D12, Vulkan, OpenGL). Fallbacks: NanoVG/OpenGL via php-glfw, standalone Vulkan. Backend-agnostic RenderCommandList architecture."
+    details: "2D + 3D through php-vio (Metal, D3D11/D3D12, Vulkan, OpenGL), plus headless null renderers for tests. Backend-agnostic RenderCommandList architecture."
   - title: Ship Everywhere
-    details: Build standalone executables for Windows, Linux, macOS (universal .app) and iOS - one binary with embedded PHP runtime, cross-built in Docker and uploaded to Steam in one run.
+    details: Build standalone executables for Windows, Linux, macOS (Apple Silicon .app) and iOS - one binary with embedded PHP runtime, cross-built in Docker and uploaded to Steam in one run.
 ---

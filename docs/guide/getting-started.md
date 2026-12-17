@@ -5,7 +5,6 @@
 - PHP 8.5+ (`composer.json` requires `php >= 8.5` and `ext-vio`)
 - Composer
 - [php-vio](https://github.com/phpolygon/php-vio) extension - current release recommended (2.34+ for Ogg Opus/Vorbis audio and the system clipboard). Newer rendering features are enabled per php-vio feature flag, so an older php-vio runs with those features off.
-- Optional fallbacks when php-vio is not loaded: [php-glfw](https://github.com/mario-deluna/php-glfw) (OpenGL 3.0-4.6 + NanoVG) or php-vulkan (standalone Vulkan 3D)
 - Optional: `ext-gd` for visual regression tests, `ext-parallel` (ZTS) for threading
 
 ::: tip Recommended: php-vio

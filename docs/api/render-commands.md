@@ -34,7 +34,7 @@ new SetDirectionalLight(
 )
 ```
 
-`VioRenderer3D` shades the first 4 directional lights of a frame, the standalone OpenGL renderer up to 16.
+`VioRenderer3D` shades the first 4 directional lights of a frame.
 
 ### AddPointLight
 

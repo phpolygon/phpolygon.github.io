@@ -84,14 +84,14 @@ Shaders are written in GLSL 4.10. The same GLSL source is used across all backen
 
 | Backend | Shader pipeline |
 |---|---|
-| **OpenGL 4.1** | GLSL loaded and compiled at runtime via `glCreateShader` |
+| **OpenGL** | GLSL compiled by php-vio |
 | **Direct3D 11/12** | GLSL → SPIR-V → HLSL via SPIRV-Cross (php-vio) |
 | **Metal (macOS)** | GLSL → SPIR-V → Metal Shading Language via SPIRV-Cross (php-vio) |
-| **Vulkan** | GLSL → SPIR-V via glslang (php-vio); the standalone `VulkanRenderer3D` uses SPIR-V compiled at build time with `glslangValidator` |
+| **Vulkan** | GLSL → SPIR-V via glslang (php-vio) |
 
 ### Cross-Backend Conventions
 
-Only the OpenGL backend ingests raw GLSL; every other backend transpiles it. Three coordinate conventions differ between APIs and can leak into PHP-side render math:
+The OpenGL backend ingests the GLSL as written; every other backend transpiles it. Three coordinate conventions differ between APIs and can leak into PHP-side render math:
 
 | Convention | OpenGL | D3D11/12, Metal, Vulkan |
 |---|---|---|

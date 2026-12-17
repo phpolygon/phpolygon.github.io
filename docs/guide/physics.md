@@ -128,8 +128,15 @@ Events::listen(TriggerEnter::class, function (TriggerEnter $e) {
 - **BVH** (Bounding Volume Hierarchy) - used by `MeshCollider3D` for triangle queries with median-split construction
 - **SpatialHash3D** - grid-based spatial acceleration for broad-phase collision detection
 
-## Systems
+### Box-Collider Index and Packed BVH
 
+Since v0.117 and v0.118 the physics step does less work per tick without an API change:
+
+- `Physics3DSystem` keeps a persistent **box-collider index** (a grid), so a character queries only the boxes near it instead of every box in the scene. `Raycaster3D::segmentBlocked()` reads boxes from the same index; the engine measured 1.2 to 1.5 ms falling to 0.014 to 0.017 ms at 8,500 boxes.
+- **Mesh-collider BVHs are packed** (141 bytes per triangle instead of 677), built linearly and lazily, with one global budget for the triangle cache. A turned box builds its BVH lazily (`BoxCollider3D::worldBvh`).
+- Scene declarations are released as entities are materialised, which lowers the memory of a scene load.
+
+## Systems
 | System | Purpose |
 |---|---|
 | `Physics3DSystem` | 3D collision detection, character controller |
