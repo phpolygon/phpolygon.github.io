@@ -64,7 +64,6 @@ $world->addSystem(new AudioSystem($engine->audio->getBackend()));
 | Backend | Class | Notes |
 |---|---|---|
 | Vio | `VioAudioBackend` | Primary (via php-vio extension); WAV, FLAC, MP3, and Ogg Opus / Vorbis with a php-vio that has `vio_audio_formats()` |
-| GLFW | `GLFWAudioBackend` | Fallback via php-glfw (WAV, FLAC, MP3) |
 | Null | `NullAudioBackend` | Headless/testing |
 
 `VioAudioBackend::load()` resolves every path through `AudioFormats::resolve()`: a game can ship
@@ -191,8 +190,7 @@ parameter everywhere. All of it is deterministic: same input, same bytes.
 ### Compressed audio (Opus / Vorbis)
 
 php-vio decodes and encodes Ogg Opus and Ogg Vorbis from the release that has
-`vio_audio_formats()` (2.34); `AudioFormats::detect()` is the feature test. Older php-vio and the
-php-glfw backend handle WAV, FLAC and MP3 only.
+`vio_audio_formats()` (2.34); `AudioFormats::detect()` is the feature test. An older php-vio handles WAV, FLAC and MP3 only.
 
 ```php
 use PHPolygon\Audio\Codec\AudioEncoder;

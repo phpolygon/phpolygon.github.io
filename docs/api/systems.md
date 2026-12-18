@@ -8,7 +8,7 @@ Systems own cross-entity logic. They iterate components across multiple entities
 
 | System | Purpose |
 |---|---|
-| `Renderer3DSystem` | Collects `MeshRenderer` + `Transform3D`, builds `RenderCommandList` |
+| `Renderer3DSystem` | Collects `MeshRenderer` + `Transform3D`, builds `RenderCommandList`; `setWaveState()`, `setWaveInertia()` and `setWaveClockFollowsAnimation()` let the game drive the wave animation (see [Water and Weather](/guide/water-and-weather#wave-animation-controls)) |
 | `Renderer2DSystem` | Renders `SpriteRenderer` entities via the 2D renderer |
 | `Camera3DSystem` | Updates 3D view/projection matrices, pushes `SetCamera` command |
 | `Camera2DSystem` | Updates the active 2D camera |
@@ -97,8 +97,26 @@ The systems in the lower half of this table read the camera of the frame: regist
 | `PosePlayerSystem` | Plays `PosePlayer` clips onto bound figure parts; register before `Transform3DSystem` |
 | `TerrainRegenerationSystem` | Triggers `Terrain` and `TerrainScatter` rebuilds when inputs change |
 
-### Transform & Hierarchy
+### Gates, Transport and World Props
 
+See [World Motion](/guide/world-motion).
+
+| System | Purpose |
+|---|---|
+| `RollerShutterSystem` | Moves `RollerShutter` gates (slats and portcullis), applies triggers, delays, obstruction rules and crush damage; register before `Physics3DSystem` |
+| `RouteFollowerSystem` | Moves `RouteFollower` entities along their routes, waits for obstacles and gates, runs `TransportRun` cycles; register before `SignalMotionSystem`, `RollerShutterSystem` and `Physics3DSystem` |
+| `HaulLinkSystem` | Places hauling figures at the handles of their carrier; after `RouteFollowerSystem` and `NavigationSystem`, before `HumanoidWalkSystem` |
+| `HaulerBrainSystem` | Picks jobs per round, rests and pairs breaks for `HaulerBrain` entities |
+| `IdleSocialSystem` / `HumanoidSocialRigSystem` | Idle look-around and conversations / head turns, nods and gestures for flat-part figures without a `PosePlayer` |
+| `CraneSystem` | Runs `Crane` jobs and dispatches `CraneLifted` and `CraneDelivered`; register before `Transform3DSystem` |
+| `SlotStackSystem` | Draws `SlotStack`s as static instanced batches; register before `Renderer3DSystem` |
+| `HerdSystem` | Moves `Grazer` herds; takes keep-out zones, threats and a ground sampler |
+| `BedGrowthSystem` | Grows planted beds; register before `FoliageInstanceSystem` |
+| `ProgressBoardSystem` | Writes the lines of `ProgressBoard` signs into their text and sets the bar |
+| `WaterDisturbanceSystem` | Keeps wake trails and ripple rings of `WaterDisturber`s and uploads them as shader uniforms; before `Renderer3DSystem` |
+| `FigureFacingSystem` / `FirstPersonBodySystem` | Turn standing figures to the viewer / place the first-person body |
+
+### Transform & Hierarchy
 | System | Purpose |
 |---|---|
 | `Transform3DSystem` | Updates `Transform3D` world matrices from parent/child hierarchy |

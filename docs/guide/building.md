@@ -17,7 +17,7 @@ php -d phar.readonly=0 vendor/bin/phpolygon build all --phar /tmp/game.phar   # 
 
 | Target | Platform |
 |---|---|
-| `macos-arm64`, `macos-x86_64` | macOS Apple Silicon / Intel (`.app` bundle) |
+| `macos-arm64` | macOS Apple Silicon (`.app` bundle). Intel Macs (`macos-x86_64`) are no longer a target (v0.151): the name is an unknown target |
 | `linux-x86_64`, `linux-arm64` | Linux (flat directory) |
 | `windows-x86_64` | Windows (`.exe` + DLLs) |
 | `ios-arm64`, `ios-simulator-arm64`, `ios-simulator-x86_64` | iOS / iPadOS (needs Xcode and an embed build of PHP) |
@@ -138,7 +138,7 @@ the targets.
 | `upscalers` | FSR 3 / DLSS runtimes shipped with the game (see [Native upscaler runtimes](#native-upscaler-runtimes)) |
 | `speech` | Offline voice lines (see [Speech Synthesis](/guide/speech)) |
 | `icon` | One square PNG for every platform's application icon (see [Application icon](#application-icon)) |
-| `platforms.macos` | `icon`, `minimumVersion`, `launcher` (own shell launcher for the universal bundle) |
+| `platforms.macos` | `icon`, `minimumVersion`, `launcher` (own shell launcher for the bundle; `architectures`: a list that contains `x86_64` stops the Docker build) |
 | `platforms.windows`, `platforms.linux` | `icon`: a finished `.ico` / `.png` that replaces the generated one |
 | `platforms.ios` | iOS bundle settings |
 
@@ -226,13 +226,61 @@ before an upload.
 - php-vio starts its window platform when it loads, before any PHP code runs. On a Linux host
   with neither `DISPLAY` nor `WAYLAND_DISPLAY` (a build container) hooks therefore run with
   `VIO_PLATFORM=null` unless you set `VIO_PLATFORM` yourself, and the workers they start inherit
-  it: no GLFW warnings (`error 65544 ... DISPLAY ... missing`) at start-up. The null platform has
+  it: no window-platform warnings (`error 65544 ... DISPLAY ... missing`) at start-up. The null platform has
   no windows and no OpenGL context; `vio_audio_encode` and `vio_text_bitmap` work. Windows and
   macOS hooks keep the native platform. (Since v0.68.1; earlier versions print the two warnings,
   which are harmless.)
 
-## Build Types
+### Pre-bake progress and worker pool
 
+A pre-bake hook (voice lines, textures, mesh caches) should report through the engine's helpers instead of
+printing its own output (since v0.68).
+
+`PHPolygon\Build\PrebakeProgress` writes one flushed line per message to STDERR, with no ANSI codes and no
+`\r`, so STDOUT stays the script's own:
+
+```php
+use PHPolygon\Build\PrebakeProgress;
+
+$progress = new PrebakeProgress('textures', total: count($jobs));   // label prefixes every line
+$progress->plan(count($jobs) . ' to encode, ' . $upToDate . ' up to date');
+foreach ($jobs as $job) {
+    encode($job);
+    $progress->advance();             // a line at most every 5 % and every 10 s
+}
+$progress->finish();                  // "textures: done – 40/40 in 12 s"
+$strict = PrebakeProgress::strict('MYGAME_PREBAKE_STRICT');   // true when the variable is 1/true/yes/on
+```
+
+`stepPercent` (5), `minInterval` (10 s) and `heartbeat` (60 s, a line even when nothing moved) are constructor
+parameters, and `$out` and `$clock` can be injected for tests.
+
+`PHPolygon\Build\PrebakePool` runs worker processes at most `$jobs` at a time:
+
+```php
+use PHPolygon\Build\PrebakePool;
+use PHPolygon\Build\PrebakeTask;
+
+$pool = new PrebakePool('textures', jobs: 8, progress: $progress, failFast: false);
+$results = $pool->run([
+    new PrebakeTask('worker 1', [getenv('PHPOLYGON_HOOK_PHP'), 'worker.php', '--slice=1'], log: $tmp . '/w1.log', parts: 50),
+]);
+foreach ($results as $result) {
+    if ($result->failed()) { /* the exit code is the caller's decision */ }
+}
+```
+
+- A `PrebakeTask` is a command (no shell), a log file that receives STDOUT and STDERR through **one** handle (two
+  handles on one file overwrite each other on Windows), optional `env` over the parent's and `cwd`, and `parts`
+  (default 1). There are no pipes: `stream_select()` on pipes does not work on Windows.
+- A worker that settles many parts reports through `poll` (a closure, typically counting the entries of a result
+  file the worker rewrites after each part); without one its parts count when it ends.
+- A task fails when it cannot start, exits with a non-zero code, dies by a signal (9 hints at the OOM killer) or
+  exits 0 below its `parts`. The pool reports it at once with the tail of its log and keeps the log. The others go
+  on, unless `failFast` is set: then the running workers are terminated and no more are started.
+- `PrebakeTaskResult` carries `failed()`, `reason()`, `exitCode`, `signal`, `done`, `missing()` and `log`.
+
+## Build Types
 `buildTypes.<type>.constants` are written into the staged bootstrap files - `bootstrap.php` and
 every file of `phar.additionalRequires`, wherever one has `define('NAME', ...)`. A constant that
 none of them defines fails the build.
@@ -295,9 +343,8 @@ extracts again.
 
 ### macOS bundle layout
 
-The macOS binaries carry only a small launcher; the PHAR is `Contents/Resources/<name>.phar`. A
-universal bundle therefore shares one PHAR between an arm64 and an x86_64 binary, and a shell
-launcher (or the game's own, `platforms.macos.launcher`) picks the architecture Rosetta-safe.
+The macOS binaries carry only a small launcher; the PHAR is `Contents/Resources/<name>.phar`. The
+bundle is Apple Silicon only; a shell launcher (or the game's own, `platforms.macos.launcher`) starts the arm64 binary Rosetta-safe.
 Inside a `.app` the game never writes to the bundle: logs go to `~/Library/Logs/<name>/`
 (`boot.log`, `game.log`, `launch.log`, each rotated once per start), saves and mods to
 `~/Library/Application Support/<identifier>/`.
@@ -375,7 +422,7 @@ optimised bytecode variants - nothing a script run imports. Opt-in groups: `netw
 ## Cross-platform builds in Docker
 
 The engine repository ships a game-agnostic Docker harness (`docker/`) that builds
-**windows-x86_64, linux-x86_64, macos-arm64 and macos-x86_64** from one Linux container - no Mac
+**windows-x86_64, linux-x86_64 and macos-arm64** from one Linux container - no Mac
 needed. The game is bind-mounted at `/app`; name, version and build types come from its
 `build.json`. macOS binaries are ad-hoc signed with `rcodesign` (runtime first, then the PHAR is
 appended); notarization is skipped, the Steam depot is marked as not notarized.
@@ -402,9 +449,9 @@ build types from it (`--derive-phar`) and verifies every built target before an 
 | Variable | Default | Meaning |
 |---|---|---|
 | `VERSION` | _(keep)_ | Version to stamp into `build.json` and the version constant file |
-| `PLATFORMS` | `all` | Subset of `windows-x86_64 linux-x86_64 macos-arm64 macos-x86_64` |
+| `PLATFORMS` | `all` | Subset of `windows-x86_64 linux-x86_64 macos-arm64` |
 | `TYPE` | `full` | A build type from `build.json`, or `all-types` |
-| `VARIANT` | `steam` | Runtime variant |
+| `VARIANT` | `steam` | Runtime variant (`base`, `steam`), or `both` to build the steam and the base pass one after the other in one run (v0.105; a Steam upload target applies to the steam pass only) |
 | `SIGN_MAC` | `1` | Ad-hoc sign the macOS runtime |
 | `PHP_VERSION` | `8.5` | Runtime PHP version |
 | `INTERACTIVE` / `NONINTERACTIVE` | _(auto)_ | Force the menu / env-driven mode |
@@ -432,8 +479,8 @@ docker run --rm --platform linux/amd64 \
 ### Steam upload
 
 With `UPLOAD=<target>` the harness runs **auth → build → upload**: it logs in to Steam first
-(Steam Guard up front, cached in a volume), builds all four desktop targets, assembles the macOS
-universal bundle, generates the `app_build` VDF and runs `steamcmd +run_app_build`.
+(Steam Guard up front, cached in a volume), builds all desktop targets, assembles the macOS
+bundle, generates the `app_build` VDF and runs `steamcmd +run_app_build`.
 
 ```bash
 docker run --rm -it --platform linux/amd64 \

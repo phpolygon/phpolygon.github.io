@@ -41,7 +41,7 @@ All components extend `AbstractComponent` and use `#[Serializable]` for automati
 
 | Component | Key Properties | Purpose |
 |---|---|---|
-| `CharacterController3D` | `height`, `radius`, `stepHeight`, `slopeLimit`; runtime: `isGrounded: bool`, `state: CharacterState` (`Walking`/`Falling`/`Seated`/`Mounted`/`Animated`), `coupledToEntity: ?int` | Capsule collision controller; `state` and `isGrounded` are written by `Physics3DSystem` each tick — read them to know if the character is in the air or coupled to a vehicle/seat |
+| `CharacterController3D` | `height`, `radius`, `stepHeight`, `slopeLimit`; runtime: `isGrounded: bool`, `state: CharacterState` (`Walking`/`Falling`/`Seated`/`Mounted`/`Animated`), `coupledToEntity: ?int` | Capsule collision controller; `state` and `isGrounded` are written by `Physics3DSystem` each tick – read them to know if the character is in the air or coupled to a vehicle/seat |
 | `RigidBody3D` | `bodyType: BodyType`, `mass`, `gravityScale`, `linearDamping`, `restitution`, `friction` | Physics body (Static/Kinematic/Dynamic) |
 | `BoxCollider3D` | `size: Vec3`, `offset: Vec3`, `isTrigger: bool`, `isStatic: bool` | AABB box collider |
 | `MeshCollider3D` | `meshId: string`, `isStatic: bool`, `isTrigger: bool` | Triangle mesh collider with BVH |
@@ -61,7 +61,7 @@ All components extend `AbstractComponent` and use `#[Serializable]` for automati
 | Component | Key Properties | Purpose |
 |---|---|---|
 | `Atmosphere` | `cloudBaseAltitude`, `airPressure` | Atmospheric simulation (pressure, visibility, thermals) |
-| `Wind` | `baseIntensity`, `gustiness`, `gustFrequency` | Wind simulation with layered gusts |
+| `Wind` | `baseIntensity`, `gustiness`, `gustFrequency`, `rainWind`, `snowWind` | Wind simulation with layered gusts; `rainWind` and `snowWind` (default 0) add wind with the rain and snow intensity |
 | `DayNightCycle` | `timeOfDay: float`, `dayDuration`, `speed`, `paused: bool`, `lunarCycleDays` | Day/night cycle (0.0-1.0 time) |
 | `Weather` | `cloudCoverage`, `humidity`, `transitionDuration` | Weather state machine (Clear/Cloudy/Rain/Snow/Storm/Fog) |
 | `Season` | `yearProgress`, `yearDuration`, `speed` | Seasonal cycle (spring/summer/fall/winter) |
@@ -81,7 +81,7 @@ These components drive procedural character animation for humanoid figures and f
 |---|---|---|
 | `HumanoidWalker` | `strideRate: float` (rad/m), `walkSpeed: float` | Marks a figure as a walking humanoid with flat limb-part children (`Leg_0`, `Shin_0`, etc.). `HumanoidWalkSystem` turns the root to face the agent velocity and swings the limbs; run it after `NavigationSystem` and before `Transform3DSystem` |
 | `FigureBodyPart` | `part: string` (one of `PART_*` constants), `pivotOffset: Vec3`, `restCenter: Vec3`, `swingAmp: float`, `swingSign: int`, `followsPitch: bool`, `chainId`, `chainRole`, `upperLen`, `lowerLen`, `hideInFirstPerson: bool` | One body-part mesh of a first-person character (head, torso, arm, leg, etc.). Placed and animated each frame by `FirstPersonBodySystem`. Two-bone limb chains share a `chainId`; `chainRole` is `upper`/`lower`/`end` |
-| `FigureFacing` | `baseYaw: float`, `turnSpeed: float`, `anchor: Vec3`, `entityPrefix: string`, `lookRange: float` | Runtime-only facing state for a figure that turns to look at the viewer. Attach to the figure's root; `FigureFacingSystem` reads it. Not serialised — build it in code where the anchor and part prefix are known |
+| `FigureFacing` | `baseYaw: float`, `turnSpeed: float`, `anchor: Vec3`, `entityPrefix: string`, `lookRange: float` | Runtime-only facing state for a figure that turns to look at the viewer. Attach to the figure's root; `FigureFacingSystem` reads it. Not serialised – build it in code where the anchor and part prefix are known |
 
 ### `FigureBodyPart::PART_*` constants
 
@@ -175,6 +175,27 @@ Gameplay components live in `PHPolygon\Component` and use the `Gameplay` categor
 | `SignalTrack` / `SignalSpin` / `SignalSwitch` | `points`, `speed`, `runChannel` / `axis`, `speed` / `channel`, `invert` | Items moving along a track / a spinning part / a part switched by a channel |
 | `PosePlayer` | `rig`, `bindings`, `clip` | Plays pose clips onto a figure built from parts |
 | `WaterDisturber` | `kind`, `strength` | Leaves wakes or rings on the water surface |
+
+## Gates, Transport and World Props
+
+See [World Motion](/guide/world-motion) for the full descriptions.
+
+| Component | Key Properties | Purpose |
+|---|---|---|
+| `RollerShutter` | `width`, `height`, `leaf` (`Slats` / `Portcullis`), `openSpeed`, `closeSpeed`, `proximity`, `manual`, `command`, `locked`, `closeDelay`, `obstruction` (`Reverse` / `Stop` / `Crush`) | A roller shutter or portcullis state machine; `RollerShutterSystem` moves it |
+| `GateActivator` | `opens`, `blocks` | Marks a body (vehicle, carrier) that opens and blocks gates |
+| `RouteFollower` | `speed`, `end`, `acceleration`, `width`, `length`, `height`, `avoidAgents`, `avoidStatic`, `followSlope`, `maxYawRate`, `holdGates`, `hideWhenFar` | Drives an entity along a route and waits for what is in the way |
+| `RouteObstacle` | - | Marks a body that route followers wait for |
+| `TransportRun` | `manual`, `machine`, `tier`, `totalItems`, `cargoOrder` | Load - drive - unload - return cycle on a `RouteFollower` |
+| `HaulLink` | carrier, handles, stand point | Puts a humanoid at a carrier's handles to push, pull or carry |
+| `HaulerBrain` | `key`, `partner`, `figureId`, `offset` | Work cycle of a hauler: jobs per round, rests, paired breaks |
+| `Crane` / `CranePart` | `request($from, $to, $tag)` / part role | Overhead, portal or dockside crane made of nested entities |
+| `SlotStack` | `meshId`, `materials`, `columns`, `rows`, `levels`, `slot`, `gap`, `count`, `seed`, `yawJitter` | Stack of equal things (containers, pallets, crates) drawn as one instanced batch per material |
+| `Grazer` | `herd`, `radius`, `speed`, `grazeMin`, `grazeMax`, `spacing`, `cohesion`, `fleeRadius`, `fleeSpeed` | Animal that grazes, walks and flees |
+| `ProgressBoard` | lines (`setLine`, `setText`), `progress` | A sign with up to three lines and a progress bar |
+| `BedGrowth` | `progress`, `sproutAt`, `halfAt`, `fullAt`, `bloomAt`, `stagger`, `rate` | Planted bed whose plants grow through `GrowthStage`s with the game's progress |
+| `IdleLook` / `Conversation` | `seed`, `range`, `headRange`, `period` / halves per figure | Looking around and conversations of standing figures |
+| `HumanoidHaul` | `push()`, `pull()`, `carry()`, `weight` | Hands on two grips by inverse kinematics while hauling |
 
 ## Terrain Components
 

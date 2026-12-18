@@ -348,6 +348,45 @@ These are off by default and ignored where the hardware or php-vio lacks the fea
 | `bakedLight` | Sky and sun visibility baked once from the SDF (`SetBakedLight`) | a baked light volume |
 | `hdrOutput`, `lowLatency` | HDR10 display output, waitable swapchain | D3D11 / D3D12 |
 
+## Later Additions (v0.104 to v0.173)
+
+### Lite Shader Tier and Light Budgets
+
+`ShaderQuality::Lite` (v0.119) is a lit tier between `Full` and `Unlit`: select it with `$settings->with(shaderQuality: ShaderQuality::Lite)`. It keeps albedo, emission, distance fog, a hemispherical ambient term, the sun as Lambert plus one Blinn-Phong highlight with a single shadow tap, and up to 8 point, 4 spot and 2 sun lights without shadows. It drops image-based lighting, clearcoat, area lights, curvature AO, probes, ray queries, procedural patterns and the other expensive looks. It has no light grid, which matters because a fragment shader that touches a storage buffer loses the early depth test on Direct3D. The engine measured on an Intel UHD 630 (D3D12, 1280x720, 1024 instanced draws, 65,536 instances, opaque GPU time, 2026-11-27) 372.7 ms for Full against 3.6 ms for Lite; on an RTX 2080 the scene is not fill-bound and the three tiers are within 0.1 ms. `AdaptiveTierStack` steps Full, Lite, Unlit.
+
+`GraphicsSettings::$pointLightBudget`, `$spotLightBudget` and `$rectLightBudget` (v0.120) cap how many local lights of each kind reach the renderer per frame (the nearest by distance to the light's sphere; 0 = no budget of its own). Mesh programs are built without the light grid while the lights fit the uniforms.
+
+### Several Shadowed Point Lights
+
+`GraphicsSettings::$pointShadowLights` (v0.115, 0 to 8, default 1) sets how many `PointLight`s with `$castsShadow` get a depth cube per frame. `PointLight::$shadowPriority` ranks them; `$shadowResolution` lowers the face size of one light. More than one light switches to one layered depth target with six layers per light, and a cube is redrawn only when its light or the casters inside its sphere changed. Without layered render targets in php-vio the budget is ignored and the single cube remains.
+
+### Patterns in Metres and Surface Variation
+
+Procedural patterns can be specified in world metres along the object's axes (v0.152): `Material::withPatternWorldScale($along, $up)`.
+
+`Material::withSurfaceVariation(SurfaceVariation)` (v0.160, v0.164) makes large paved or stone areas vary by world position without per-tile geometry: each tile gets its own brightness (`tint`), roughness jitter and a small normal tilt, plus low-frequency worn or stained patches. One draw per material, no new ids.
+
+```php
+use PHPolygon\Rendering\Material;
+use PHPolygon\Rendering\SurfaceVariation;
+
+$paving = (new Material(albedo: Color::srgb('#C2B8A3'), roughness: 0.86, normalPattern: 'bricks', normalScale: 1.4, normalIntensity: 0.45))
+    ->withPatternWorldScale(1.0)
+    ->withSurfaceVariation(SurfaceVariation::forBricks(1.4, 1.0, tint: 0.14, roughness: 0.1, tilt: 0.05, patches: 0.6, patchScale: 4.0, seed: 3.0));
+```
+
+`forBricks()`, `forHexagons()` and `forCracked()` take the cells of the material's own normal pattern, so tint, roughness and tilt line up with the joints on any mesh; `new SurfaceVariation($tileX, $tileZ, ...)` states a grid directly. It runs in the vio mesh shader only, after the pattern's own per-brick tint, and a program contains it only while a registered material uses it. Switch it off with `GraphicsSettings::$effects['surface_variation'] = false` or `PHPOLYGON_SURFACE_VARIATION=0`.
+
+### Emission Flicker
+
+`Material::withEmissionFlicker(new EmissionFlicker(hz: 6.0, depth: 0.4, waveform: FlickerWaveform::Noise, seed: 3.0, phaseComponent: 0))` (v0.163) makes a material's emission pulse, blink or flicker in the shader on the engine's animation clock, so no system rewrites materials each frame. Waveforms are `Sine`, `Square` and `Noise`. Comfort options win: reduced motion shows steady full brightness, the flash limit holds the rate at 2 Hz and the depth at 0.5, and `GraphicsSettings::$effects['emission_flicker'] = false` switches it off. `phaseComponent` offsets the phase per object from the instance parameters, so a row of lamps does not blink in step (call `ProcModeShaderRegistry::enableInstanceParams()` before the first compile). The light a lamp throws is its own `PointLight` or `SpotLight` and does not flicker with it.
+
+### More Material and Texture Options
+
+- `Material::withFadeBand($inStart, $inEnd, $outStart, $outEnd)` (v0.142): a distance band that fades in and out on one material.
+- Material maps (v0.135): ORM, emission and detail normal textures; opt-in sRGB material textures with php-vio 2.48 (v0.137).
+- Skinned meshes (v0.135): `SkinnedMeshRenderer`, skinned LODs and packed skinned meshes.
+- `SetSkyColors` reaches the reflection fallback (v0.161.1), see [Water and Weather](/guide/water-and-weather#weather).
 ## Backend Support Matrix
 
 | Feature | Vio | OpenGL (standalone) | Vulkan (standalone) |
@@ -368,7 +407,7 @@ These are off by default and ignored where the hardware or php-vio lacks the fea
 | FXAA / MSAA | ✅ | ✅ | ✅ |
 | Temporal upscaling (TAAU, FSR 3, DLSS), ray tracing, mesh shaders | ✅ (per php-vio feature) | - | - |
 
-Vio is the production target: it covers Metal, D3D11/D3D12, Vulkan and OpenGL through php-vio, and individual features are enabled per php-vio feature flag of the active backend. The standalone OpenGL and Vulkan renderers exist for environments where php-vio is unavailable; new rendering features land in `VioRenderer3D` first.
+Vio is the production target: it covers Metal, D3D11/D3D12, Vulkan and OpenGL through php-vio, and individual features are enabled per php-vio feature flag of the active backend. The former standalone OpenGL and Vulkan renderers were removed in v0.153; `VioRenderer3D` is the only hardware 3D renderer.
 
 ## Reference
 

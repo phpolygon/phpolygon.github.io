@@ -9,10 +9,10 @@ Game Code / Scene
       ↓  (builds)
 RenderCommandList        ← pure PHP data, no GPU calls
       ↓  (executed by)
-┌──────────────────┬──────────────────┬──────────────────┬──────────────────┐
-│  VioRenderer3D   │ OpenGLRenderer3D │ VulkanRenderer3D │  NullRenderer3D  │
-│   (primary)      │   (fallback)     │   (standalone)   │ (headless/tests) │
-└──────────────────┴──────────────────┴──────────────────┴──────────────────┘
+┌──────────────────┬──────────────────┐
+│  VioRenderer3D   │  NullRenderer3D  │
+│   (hardware)     │ (headless/tests) │
+└──────────────────┴──────────────────┘
 ```
 
 Game code never touches GPU APIs directly. The `Renderer3DSystem` collects `MeshRenderer` + `Transform3D` components and builds a `RenderCommandList` that the active backend executes.
@@ -21,68 +21,46 @@ Game code never touches GPU APIs directly. The `Renderer3DSystem` collects `Mesh
 
 ```
 RenderContextInterface           ← base: beginFrame, endFrame, clear, setViewport
-├── Renderer2DInterface          ← 2D backend (VioRenderer2D, or NanoVG Renderer2D as fallback)
-└── Renderer3DInterface          ← 3D backend (VioRenderer3D, or OpenGL / Vulkan standalone)
+├── Renderer2DInterface          ← 2D backend (VioRenderer2D)
+└── Renderer3DInterface          ← 3D backend (VioRenderer3D)
 ```
 
 ::: info
-The **2D renderer** is production-ready with VIO as the primary backend and NanoVG/OpenGL as fallback - [Code Tycoon](https://store.steampowered.com/app/4347780/Code_Tycoon/) (released on Steam) ships with it. The **3D renderer** runs through `VioRenderer3D` on every platform; [Code Rescue](https://store.steampowered.com/app/4852040/Code_Rescue/) is the first 3D game built on it.
+The **2D renderer** (`VioRenderer2D`) and the **3D renderer** (`VioRenderer3D`) run through php-vio on every platform. Games shipped on the engine are listed in the [Showcase](/showcase).
 :::
 
 ## 3D Render Backends
 
+php-vio is the only window, input, audio and rendering backend (since v0.153). The OpenGL (php-glfw) and Vulkan (php-vulkan) renderers, the NanoVG 2D renderer and the GLFW audio backends were removed; see [What's New](/guide/whats-new#removed-and-breaking).
+
 | Backend | Class | Status | Notes |
 |---|---|---|---|
-| Vio (hardware) | `VioRenderer3D` | **Production** | Primary 3D backend on every platform. php-vio dispatches to Metal (macOS), D3D11 / D3D12 (Windows), Vulkan or OpenGL; `vio_backend_name()` tells which |
-| OpenGL | `OpenGLRenderer3D` | Fallback | via php-glfw when php-vio is unavailable. Context ladder GL 4.6 down to a GL 3.0 floor; GPU instancing and the post-process chain need GL 3.3 and degrade below it |
-| Vulkan | `VulkanRenderer3D` | Standalone | via php-vulkan, when php-vio is not loaded or `EngineConfig::$useNative3D` opts in |
+| Vio (hardware) | `VioRenderer3D` | **Production** | php-vio dispatches to Metal (macOS), D3D11 / D3D12 (Windows), Vulkan or OpenGL; `vio_backend_name()` tells which |
 | Null | `NullRenderer3D` | Available | Headless/CI testing - stores commands for assertions |
 
-The former standalone Metal renderer is retired: php-vio's own Metal backend is the macOS path, so
-`renderBackend3D: 'metal'` lands in `VioRenderer3D`. Direct3D 11/12 are reached only through
-php-vio.
+`EngineConfig::$renderBackend3D` and `$useNative3D` are still accepted, but a value that asked for a removed renderer is logged and ignored. A windowed engine without the vio extension fails at start-up with a message that names it.
 
 **2D Renderers:**
 
 | Backend | Class | Status | Notes |
 |---|---|---|---|
-| Vio (hardware) | `VioRenderer2D` | **Production** | Primary 2D backend via php-vio |
-| NanoVG (OpenGL) | `Renderer2D` | **Production** | Fallback 2D backend via php-glfw |
+| Vio (hardware) | `VioRenderer2D` | **Production** | 2D backend via php-vio |
 | GD | `GdRenderer2D` | Available | Software renderer for visual regression tests |
 | Null | `NullRenderer2D` | Available | Headless/CI testing |
 
 All backends implement `Renderer3DInterface` / `Renderer2DInterface` and execute the same command lists. Game code is fully backend-agnostic.
 
-### Metal vs OpenGL 2D Performance
-
-Benchmarked on Apple M2 Pro (1280x720, VSync off). Measures draw + flush time only.
-
-| Scenario | Metal | OpenGL | Delta |
-|---|---|---|---|
-| 500 rects | 192 us | 179 us | +7% |
-| 200 rects + 200 rounded rects + 50 text | 323 us | 313 us | +3% |
-| 1000 rects + 100 text | **301 us** | 374 us | **-20%** |
-
-Metal is slightly slower on simple scenes but **20% faster on heavy scenes** with 1000+ draw calls. Tail latency (p95/p99) is **30-40% better** with Metal, meaning fewer frame time spikes.
-
-On Intel Macs the difference is more dramatic because macOS translates OpenGL calls through a Metal compatibility layer – using Metal directly eliminates this overhead.
-
 ::: tip Backend Auto-Selection
-The engine auto-detects available backends at startup:
+The engine picks its subsystems at startup:
 
 ```
-if extension_loaded('vio') && !headless:
+if headless:
+    → NullWindow, NullRenderer2D, NullRenderer3D, NullTextureManager
+else (php-vio required):
     → VioMainWindow, VioInput, VioRenderer2D, VioRenderer3D, VioTextureManager, VioAudioBackend
     → vio_create('auto') picks the platform's best backend (EngineConfig::$vioBackend overrides):
       Metal on macOS, D3D12 / D3D11 on Windows, Vulkan on Linux, OpenGL as fallback
-else:
-    → GLFW Window, GLFW Input, NanoVG Renderer2D
-    → 3D backend from config: 'opengl' | 'vulkan' | 'null'
-if headless:
-    → NullWindow, NullRenderer2D, NullRenderer3D, NullTextureManager
 ```
-
-When php-vio is available, it is always preferred for all rendering, input, and audio subsystems. The GLFW/NanoVG/OpenGL stack serves as a fallback when php-vio is not installed.
 :::
 
 ## Fallback Font Chain
@@ -108,7 +86,7 @@ The engine automatically loads **Noto Sans SC** and **Noto Sans KR** as fallback
 
 ## 3D Render Pipeline
 
-The OpenGL backend uses a multi-pass system:
+The 3D renderer uses a multi-pass system:
 
 1. **Shadow pass**  - render depth from directional light's perspective (Cascade Shadow Maps when enabled)
 2. **Opaque pass**  - draw all meshes with `alpha >= 1.0`
@@ -250,7 +228,7 @@ MaterialRegistry::register('oak_leaves', Material::foliage(
     translucency: 0.35,
 ));
 
-// Bark — same wind bend as the crown, no flutter
+// Bark – same wind bend as the crown, no flutter
 MaterialRegistry::register('oak_bark', Material::bark(
     albedo: new Color(0.28, 0.20, 0.14),
 ));
@@ -302,7 +280,7 @@ $commandList->add(new SetWind(
 ));
 ```
 
-The cloth animation runs in the vertex stage; its formula is kept identical between the OpenGL and Vio shader sources (locked by `ClothShaderConsistencyTest`). Real physical cloth (Bullet SoftBody / GPU compute solver) is documented in [`docs/rfcs/compute-pipeline.md`](https://github.com/phpolygon/phpolygon/blob/main/docs/rfcs/compute-pipeline.md).
+The cloth animation runs in the vertex stage; its formula is covered by `ClothShaderConsistencyTest`. Real physical cloth (Bullet SoftBody / GPU compute solver) is documented in [`docs/rfcs/compute-pipeline.md`](https://github.com/phpolygon/phpolygon/blob/main/docs/rfcs/compute-pipeline.md).
 
 ## Material Mutators
 
@@ -344,7 +322,7 @@ A selection of lesser-used properties for special effects:
 | `glassDirt` | `float 0..1` | Dust smudges and dried rain runs on the glass surface |
 | `glassReflection` | `float 0..1` | Environment reflected in a glass pane |
 | `refraction` | `float 0..1` | Transparent surface bends what lies behind it (glass, water tank) |
-| `frost` | `float 0..1` | Frosted glass — blurs refracted content |
+| `frost` | `float 0..1` | Frosted glass – blurs refracted content |
 | `neonTube` | `bool` | Hot-white emissive core that fades toward the rim |
 | `sheen` | `float 0..1` | Soft cloth fuzz at grazing angles |
 | `brushed` | `float 0..1` | Stretched highlight along the surface's horizontal (brushed metal) |

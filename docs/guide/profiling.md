@@ -87,6 +87,24 @@ $engine->frameSpikes?->suspend();
 $engine->frameSpikes?->resume();
 ```
 
+## Engine Log
+
+`PHPolygon\Log\Log` (v0.104) is the game log, `game.log`: one line per thing that happened, written automatically by every windowed game. A game adds its own lines with `Log::game($text, $context)`.
+
+```
+2026-11-09 14:03:12.481 f=18233 [ui] click opt_benchmark_start "Start benchmark"
+```
+
+A line has a time with milliseconds, the frame number, a category (`engine`, `system`, `event`, `input`, `ui`, `scene`, `settings`, `window`, `save`, `error`, `game`), the text and the context (values under string keys as `key=value`).
+
+- **Writer:** on a ZTS PHP with `ext-parallel`, a windowed game writes from a thread of its own; otherwise lines are collected per frame and written at the frame boundary on the main thread. Rotation is at 10 MB with 5 files. `EngineConfig::$logThread` overrides the choice.
+- **Crash safety:** the last 500 lines stay in memory (`Log::recent()`, for a crash dialog or a bug report), and a shutdown function writes whatever is pending plus the last fatal error. PHP warnings and deprecations are logged as `[error]`, throttled.
+- **Automatic hooks:** systems added or removed and their first run, exceptions, calls over 4 ms (`[system] WARN slow`), events with their public scalar fields, UI clicks and commits, scene loads with duration, graphics setting changes, key and mouse button edges, window mode and focus changes, and save, load and delete per slot.
+- **Trace mode** (`--trace`, `PHPOLYGON_LOG_TRACE=1` or dev mode): one `[system] TRACE frame times` line per frame with every system's accumulated time, as JSON.
+- `EngineConfig::$logGamepads` (off by default) logs gamepad edges.
+
+The engine measured roughly 36 microseconds per frame on the main thread for the hooks on 100 no-op systems (2026-11-11, Windows, PHP 8.5.5 ZTS).
+
 ## F3 Dev Overlay
 
 Set `devMode: true` on `EngineConfig` to enable an in-game overlay:
